@@ -12,7 +12,7 @@ SLOT_BONE_POLICY = "NEUTRAL_ROOT"
 
 COPY_IF_MISSING = True
 PRESERVE_PARENT_DIRS = 2
-IMG_EXTS = {".png",".jpg",".jpeg",".tga",".bmp",".psd",".tif",".tiff",".webp"}
+IMG_EXTS = {".png",".jpg",".jpeg",".tga",".bmp",".exr",".psd",".tif",".tiff",".webp"}
 
 MESH_ROTATE_DEG_DEFAULT = -90.0
 MESH_ROTATE_DEG_BY_OBJECT = {

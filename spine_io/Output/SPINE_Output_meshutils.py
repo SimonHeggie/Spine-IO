@@ -389,13 +389,16 @@ def validate_attachment_edges(att):
 # Convenience: one-shot region prep
 # ------------------------------
 
-def prepare_region(me, uv_layer, img_w, img_h, rotate_fn=None, rotate_deg=0.0):
+def prepare_region(me, uv_layer, img_w, img_h, rotate_fn=None, rotate_deg=0.0,
+                   *, projected_xy=None):
     """
     Returns tuple:
       region_xy_centered, uvs, new_to_src, triangles, hull_idx
     """
     uvs, region_xy, new_to_src, loopkey_to_new = build_region_vertices_uvs(me, uv_layer, img_w, img_h)
-    if rotate_fn and abs(rotate_deg) > 1e-9:
+    if projected_xy is not None:
+        region_xy = [projected_xy[vertex] for vertex, _ in new_to_src]
+    elif rotate_fn and abs(rotate_deg) > 1e-9:
         region_xy = [rotate_fn(x, y, rotate_deg) for (x, y) in region_xy]
     triangles = remap_triangles_to_new(me, uv_layer, loopkey_to_new)
     region_xy_centered, _, _ = center_region_xy(region_xy)

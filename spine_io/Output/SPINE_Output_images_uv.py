@@ -1,6 +1,8 @@
+import filecmp
 import os
 import re
 import shutil
+import tempfile
 from pathlib import Path
 
 import bpy
@@ -47,23 +49,64 @@ def texture_size(path):
         bpy.data.images.remove(image)
 
 
-def texture_region(root, path, fallback, copy):
+def _copy_texture(source, destination):
+    if destination.resolve() == source:
+        return
+    if destination.exists():
+        if not filecmp.cmp(source, destination, shallow=False):
+            raise ValueError(f"Texture export would overwrite a different file: {destination}")
+    else:
+        shutil.copy2(source, destination)
+
+
+def _convert_exr(path, destination, scene, source_image):
+    """Write a display PNG using the project's view transform and straight alpha."""
+    image = bpy.data.images.load(str(path), check_existing=False)
+    conversion = None
+    try:
+        if source_image is not None:
+            image.colorspace_settings.name = source_image.colorspace_settings.name
+            image.alpha_mode = source_image.alpha_mode
+        conversion = bpy.data.scenes.new("Spine IO texture conversion")
+        conversion.display_settings.display_device = scene.display_settings.display_device
+        for setting in ("view_transform", "look", "exposure", "gamma"):
+            setattr(conversion.view_settings, setting, getattr(scene.view_settings, setting))
+        image_format = conversion.render.image_settings
+        image_format.file_format = 'PNG'
+        image_format.color_mode = 'RGBA'
+        image_format.color_depth = '8'
+        conversion.render.dither_intensity = 0
+        with tempfile.TemporaryDirectory(dir=destination.parent) as staging:
+            png = Path(staging) / destination.name
+            image.save_render(str(png), scene=conversion)
+            _copy_texture(png, destination)
+    finally:
+        if conversion is not None:
+            bpy.data.scenes.remove(conversion)
+        bpy.data.images.remove(image)
+
+
+def texture_region(root, path, fallback, copy, *, scene, source_image=None):
     if path is None:
         return fallback
     if not path.is_file():
         raise ValueError(f"Texture file is missing: {path}")
-    if copy:
+    convert = path.suffix.lower() == ".exr"
+    if copy or convert:
         parents = [
             parent.name for parent in list(path.parents)[:PRESERVE_PARENT_DIRS]
             if parent.name and not parent.name.lower().endswith(".oca")
         ]
-        destination = root.joinpath("textures", *reversed(parents), path.name)
+        directory = root / "textures"
+        if convert:
+            directory /= "_converted"
+        destination = directory.joinpath(*reversed(parents), path.name)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        if destination.resolve() != path:
-            if destination.exists() and destination.read_bytes() != path.read_bytes():
-                raise ValueError(f"Texture export would overwrite a different file: {destination}")
-            if not destination.exists():
-                shutil.copy2(path, destination)
+        if convert:
+            destination = destination.with_suffix(".png")
+            _convert_exr(path, destination, scene, source_image)
+        else:
+            _copy_texture(path, destination)
         path = destination
     return Path(os.path.relpath(path, root)).with_suffix("").as_posix()
 

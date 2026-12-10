@@ -4,7 +4,7 @@
 bl_info = {
     "name": "Spine IO",
     "author": "Simon Heggie",
-    "version": (0, 0, 4),
+    "version": (0, 0, 5),
     "blender": (4, 5, 0),
     "location": "File > Export > Spine / DragonBones (.json), 3D Viewport > Sidebar > Spine-IO",
     "description": "Export armatures, meshes, and animation to Spine or DragonBones JSON.",
@@ -54,7 +54,7 @@ class BlenderSpineIO_Preferences(AddonPreferences):
 # ------------------------------------------------------------------------
 
 class BLENDER_SPINE_IO_OT_export_spine(Operator):
-    """Export the active armature and meshes using the selected JSON format"""
+    """Export the active rig or flat mesh artwork using the selected JSON format"""
     bl_idname = "spine_io.export_spine_json"
     bl_label = "Export Spine / DragonBones JSON"
     bl_options = {'REGISTER'}

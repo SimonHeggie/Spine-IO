@@ -48,6 +48,29 @@ def frame_matrices(arm):
             return toFrame, rempty.matrix_world
     return Matrix.Identity(4), Matrix.Identity(4)
 
+def artwork_frame(scene, meshes):
+    """Return a frame whose X/Z plane contains the exported flat artwork."""
+    if scene.camera and scene.camera.data.type == 'ORTHO':
+        # The camera looks down local -Z. Keep its screen axes and use distance
+        # from the camera for the back-to-front slot order.
+        camera_to_export = Matrix.Rotation(math.pi / 2, 4, 'X')
+        return camera_to_export @ scene.camera.matrix_world.inverted_safe()
+
+    facing = [0.0, 0.0, 0.0]
+    for obj in meshes:
+        normal_matrix = obj.matrix_world.to_3x3().inverted_safe().transposed()
+        for face in obj.data.polygons:
+            normal = (normal_matrix @ face.normal).normalized()
+            for index, value in enumerate(normal):
+                facing[index] += abs(value) * face.area
+    axis = max((1, 2, 0), key=facing.__getitem__)
+    if axis == 2:
+        return Matrix.Rotation(math.pi / 2, 4, 'X')  # XY artwork
+    if axis == 0:
+        return Matrix.Rotation(math.pi / 2, 4, 'Z')  # YZ artwork
+    return Matrix.Identity(4)
+
+
 def head_tail_in_frame(bone, arm_obj, toFrame: Matrix):
     Mw = arm_obj.matrix_world
     hW = Mw @ bone.head_local

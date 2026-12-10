@@ -163,7 +163,11 @@ def _dragonbones(document, name, fps):
             )})
         animations.append(animation)
 
+    header = document["skeleton"]
+    bounds = {"x": header["x"], "y": -(header["y"] + header["height"]),
+              "width": header["width"], "height": header["height"]}
     return {"name": name, "version": "5.5", "compatibleVersion": "5.5", "frameRate": fps,
             "armature": [{"name": name, "type": "Armature", "frameRate": fps, "bone": bones,
-                          "slot": slots, "skin": [{"name": "default", "slot": displays}],
+                          "aabb": bounds, "slot": slots,
+                          "skin": [{"name": "default", "slot": displays}],
                           "animation": animations}]}

@@ -15,14 +15,14 @@ from .SPINE_Output_config import (
 )
 
 from .SPINE_Output_rigspace import (
-    active_armature, armature_for_mesh, frame_matrices, head_tail_in_frame,
+    active_armature, armature_for_mesh, artwork_frame, frame_matrices, head_tail_in_frame,
     angle_ccw_xz, basis_from_parent, project_to_basis_px, compute_auto_rig_scale
 )
 
 from .SPINE_Output_helpers import normalize_deg, is_vertical_rel_deg, rotate2d
 
 from .SPINE_Output_images_uv import (
-    first_image_and_uvmap_for_obj, texture_region, texture_size, sequence_exposures
+    first_image_and_uvmap_for_obj, object_texture, texture_region, texture_size, sequence_exposures
 )
 
 from .SPINE_Output_meshutils import (
@@ -41,7 +41,7 @@ from .SPINE_Output_formats import DEFAULT_FORMAT, export_path, serialize
 
 
 def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT):
-    """Export the active rig and its bound meshes to the selected JSON format."""
+    """Export a rig or flat mesh artwork to the selected JSON format."""
 
     # Resolve the .blend path (used only for the legacy no-arg mode)
     blend_path = Path(bpy.data.filepath) if bpy.data.filepath else Path(os.getcwd()) / "untitled.blend"
@@ -70,22 +70,32 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT):
     log(f"Copy textures: {do_copy_textures}")
 
     try:
+        scene = bpy.context.scene
         arm = active_armature()
-        if not arm:
-            raise RuntimeError("No armature found.")
+        if arm is None:
+            meshes = [obj for obj in bpy.context.view_layer.objects
+                      if obj.type == 'MESH' and obj.data.polygons]
+            if not meshes:
+                raise RuntimeError("No mesh artwork found in the active view layer.")
+            toFrame = artwork_frame(scene, meshes)
+            log(f"[SpineExport] Adding a root bone for {len(meshes)} unrigged meshes.")
+            grease_pencil_count = sum(obj.type == 'GREASEPENCIL' for obj in scene.objects)
+            if grease_pencil_count:
+                log(f"[SpineExport] Skipping {grease_pencil_count} Grease Pencil objects. "
+                    "Export uses mesh artwork.")
+        else:
+            # Keep meshes belonging to other rigs out of the active rig export.
+            meshes = [obj for obj in scene.objects
+                      if obj.type == 'MESH' and armature_for_mesh(obj) == arm]
+            if not meshes:
+                raise RuntimeError("No meshes linked to active armature.")
+            if not arm.data.bones:
+                raise RuntimeError("The active armature has no bones.")
+            toFrame, _ = frame_matrices(arm)
 
-        # armature_for_mesh keeps multiple rigs sane: only meshes bound to this arm
-        meshes = [
-            o for o in bpy.context.scene.objects
-            if o.type == 'MESH' and armature_for_mesh(o) == arm
-        ]
-        if not meshes:
-            raise RuntimeError("No meshes linked to active armature.")
-
-        # Depth order: front first
-        meshes.sort(key=lambda o: (o.matrix_world.translation.y, o.name), reverse=True)
-
-        toFrame, _ = frame_matrices(arm)
+        meshes.sort(key=lambda obj: ((toFrame @ obj.matrix_world.translation).y
+                                    if arm is None else obj.matrix_world.translation.y,
+                                    obj.name), reverse=True)
 
         # Rig scale in px/BU
         if RIG_SCALE_MODE.upper() == "CONSTANT":
@@ -94,10 +104,7 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT):
             SCALE = compute_auto_rig_scale(meshes, toFrame)
         log(f"[SpineExport] Rig scale = {SCALE:.4f} px/BU")
 
-        # Frame matrices
-        all_bones = list(arm.data.bones)
-        if not all_bones:
-            raise RuntimeError("The active armature has no bones.")
+        all_bones = list(arm.data.bones) if arm is not None else []
 
         # ----------------------------------------------------------------------------
         # Bones
@@ -147,23 +154,19 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT):
                     d["rotation"] = round(rot_spine, 4)
                 bones_out.append(d)
 
-        # Find the skeleton root bone name (first bone without a parent)
-        root_bone_name = None
-        for b in all_bones:
-            if b.parent is None:
-                root_bone_name = b.name
-                break
-        if root_bone_name is None and bones_out:
-            # Fallback: first bone entry if something is odd
-            root_bone_name = bones_out[0]["name"]
+        if arm is None:
+            root_bone_name = "root"
+            bones_out.append({"name": root_bone_name, "length": 0})
+            headF[root_bone_name] = Vector((0, 0, 0))
+            tailF[root_bone_name] = Vector((1, 0, 0))
+        else:
+            root_bone_name = next(bone.name for bone in all_bones if bone.parent is None)
 
-        bone_to_skel_idx = {bones_out[i]["name"]: i for i in range(len(bones_out))}
-        deform_bones = [b for b in all_bones if getattr(b, "use_deform", True)]
-        deform_names = {b.name for b in deform_bones}
+        bone_to_skel_idx = {bone["name"]: index for index, bone in enumerate(bones_out)}
+        deform_names = {bone.name for bone in all_bones if bone.use_deform}
 
-        scene = bpy.context.scene
         fps = scene.render.fps / scene.render.fps_base
-        key_frames = [point.co.x for curve in action_curves(arm)
+        key_frames = [point.co.x for curve in (action_curves(arm) if arm is not None else ())
                       for points in (curve.keyframe_points, curve.sampled_points)
                       for point in points]
         start = min([scene.frame_start, *key_frames])
@@ -177,24 +180,13 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT):
 
         # ============== attachments ==============
         for o in meshes:
-            # Mesh participates in the rig if it has ANY vertex groups.
-            has_any_vgroups = bool(o.vertex_groups)
-
-            # Weighted vs unweighted (for vertex encoding) still based on deform weights only.
             weighted_flag = mesh_has_deform_weights(o, deform_names, WEIGHT_EPS)
-
-            # Candidate slot bone from helper
-            slot_bone_candidate = pick_slot_bone_for_object(
-                o, arm, bone_to_skel_idx, all_bones, deform_names
-            )
-
-            # POLICY: Any rigged mesh (has vertex groups) should attach its slot to
-            # the root bone of THIS armature. Unrigged meshes (FX, BG, etc.) use
-            # the heuristic slot bone.
-            if has_any_vgroups and root_bone_name:
+            if arm is None or o.vertex_groups:
                 slot_bone = root_bone_name
             else:
-                slot_bone = slot_bone_candidate
+                slot_bone = pick_slot_bone_for_object(
+                    o, arm, bone_to_skel_idx, all_bones, deform_names
+                )
 
             slot_name = o.name
 
@@ -223,7 +215,11 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT):
             stem, src_path, uvmap_name, size = info or (slot_name, None, None, None)
             img_w, img_h = size or (100, 100)
             drawings = exposures.get(slot_name)
-            region_path = texture_region(base_dir.resolve(), src_path, stem, do_copy_textures) if not drawings else None
+            texture = object_texture(o)
+            image = texture.image if texture else None
+            region_path = (texture_region(base_dir.resolve(), src_path, stem, do_copy_textures,
+                                          scene=scene, source_image=image)
+                           if not drawings else None)
 
             # ---------------- UV layer ----------------
             if uvmap_name and uvmap_name in me.uv_layers:
@@ -231,7 +227,11 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT):
             else:
                 uv_layer = me.uv_layers.active
 
-            # ---- mesh prep (meshutils) → NEW logical space ----
+            projected_xy = None
+            if arm is None:
+                transform = toFrame @ o.matrix_world
+                points = [transform @ vertex.co for vertex in me.vertices]
+                projected_xy = [(point.x * SCALE, point.z * SCALE) for point in points]
             rot_deg = MESH_ROTATE_DEG_BY_OBJECT.get(o.name, MESH_ROTATE_DEG_DEFAULT)
             region_xy, uvs, new_to_src, triangles, hull_idx = prepare_region(
                 me=me,
@@ -240,6 +240,7 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT):
                 img_h=img_h,
                 rotate_fn=rotate2d,
                 rotate_deg=(rot_deg or 0.0),
+                projected_xy=projected_xy,
             )
 
             # Attachment center (slot placement)
@@ -273,6 +274,8 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT):
                     if drawing_matrix is not None:
                         point = toFrame @ drawing_matrix @ me.vertices[source_index].co
                         lx, ly = project_to_basis_px(headF[slot_bone], bx_slot, by_slot, point, SCALE)
+                    elif projected_xy is not None:
+                        lx, ly = projected_xy[source_index]
                     else:
                         x, y = region_xy[index]
                         lx, ly = x + att_lx_slot, y + att_ly_slot
@@ -361,7 +364,8 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT):
                             attachment = f"{slot_name}_{len(names) + 1:04d}"
                             names[key] = attachment
                             if path not in drawing_assets:
-                                region = texture_region(base_dir.resolve(), path, stem, do_copy_textures)
+                                region = texture_region(base_dir.resolve(), path, stem, do_copy_textures,
+                                                        scene=scene, source_image=image)
                                 drawing_assets[path] = (region, *texture_size(path))
                             region, width, height = drawing_assets[path]
                             attachments[attachment] = {
@@ -378,19 +382,28 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT):
 
         animations_out = build_animations(
             arm, SCALE, start, fps, legacy=profile in {"SPINE_38", "DRAGONBONES_55"}
-        )
+        ) if arm is not None else {}
         if slot_timelines:
-            data = arm.animation_data
+            data = arm.animation_data if arm is not None else None
             name = data.action.name if data and data.action else scene.name
             animations_out.setdefault(name, {})["slots"] = slot_timelines
+
+        bounds = {"x": 0, "y": 0, "width": 0, "height": 0}
+        if arm is None:
+            points = [attachment["vertices"] for slot in skin_atts.values()
+                      for attachment in slot.values()]
+            if points:
+                left = min(min(vertices[::2]) for vertices in points)
+                bottom = min(min(vertices[1::2]) for vertices in points)
+                right = max(max(vertices[::2]) for vertices in points)
+                top = max(max(vertices[1::2]) for vertices in points)
+                bounds = {"x": left, "y": bottom, "width": round(right - left, 4),
+                          "height": round(top - bottom, 4)}
 
         spine_doc = {
             "skeleton": {
                 "hash": "",
-                "x": 0,
-                "y": 0,
-                "width": 0,
-                "height": 0,
+                **bounds,
                 "fps": fps,
                 "images": "./"
             },
