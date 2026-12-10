@@ -1,24 +1,33 @@
-# Spine IO
+# Spine-IO
 
-Spine IO exports Blender rigs and animation to Spine and DragonBones JSON. It requires Blender 4.5 LTS or later.
+Spine IO exports Blender rigs and animation to Spine and DragonBones JSON. Version 0.0.4 requires Blender 4.5 LTS or later. I called it Spine-IO because I'd like to add importing later.
 
-By Simon Heggie. [GPL-3.0-or-later](LICENSE). [Watch the original demo](https://odysee.com/@DigitalArtFreedom:6/EP-0001_Blender-Spine-IO_pre-release).
+By Simon Heggie. [GPL-3.0-or-later](LICENSE).
+
+[![Spine-IO pre-release demo](https://img.youtube.com/vi/62W1ierof6g/maxresdefault.jpg)](https://odysee.com/@DigitalArtFreedom:6/EP-0001_Blender-Spine-IO_pre-release)
 
 ## Install and export
+
+For the older build that works with Blender 4.2, see [Spine IO on Blender Extensions](https://extensions.blender.org/add-ons/spine-io/versions/).
 
 1. In Blender, open **Edit > Preferences > Get Extensions**. Choose **Install from Disk** and select the release ZIP.
 2. Save your blend file and select the armature you want to export.
 3. Open **File > Export > Spine / DragonBones (.json)** and choose the format you need.
 
-The menu has Spine 4.3.39-beta, Spine 4.2 (`4.2.0`), Spine 3.8 (`3.8.99`), and DragonBones 5.5. Rigby2D can read the Spine 4.2, Spine 3.8, and DragonBones files. DragonBones 5.5 is the version COA Tools 2 exports.
+| Export option | JSON version | Use it with |
+| --- | --- | --- |
+| Spine 4.3.39-beta | `4.3.39-beta` | Spine 4.3 beta, the original Spine-IO format |
+| Spine 4.2 | `4.2.0` | Spine 4.2 or Rigby2D |
+| Spine 3.8 | `3.8.99` | Spine 3.8 or Rigby2D |
+| DragonBones 5.5 | `5.5` | Rigby2D or a pipeline using the COA Tools 2 data format |
 
-Turn on **Copy Textures** to copy images into `textures/` next to the JSON. Otherwise the JSON points to the source files. DragonBones writes a `*_ske.json` file and uses loose images. Pack an atlas separately if your target needs one.
+Turn on **Copy Textures** to copy images into `textures/` next to the JSON. Spine-IO keeps the nearby subfolders and skips `.oca` folders in the copied paths. With **Copy Textures** off, the JSON points to the source files. DragonBones writes a `*_ske.json` file and uses loose images. Pack an atlas separately if your target needs one.
 
 The **Spine-IO** tab in the 3D Viewport sidebar has Quick Export and the blend mode controls. Quick Export remembers the last path and format.
 
 ## Rigs and animation
 
-Keep the rig's neutral root at the origin. The exporter uses the original 90-degree root rotation. It exports weighted and unweighted meshes with UVs, triangles, hulls, and internal edges. The default is four bone influences per vertex. For an unparented mesh, the armature modifier tells the exporter which rig to use.
+Keep the rig's neutral root at the origin. The exporter uses the original 90-degree root rotation. Spine-IO triangulates quads and n-gons, builds the mesh hull, and exports UVs and internal edges. It supports weighted and unweighted meshes. You can change the rig scale and the default limit of four bone influences per vertex in the export config. For an unparented mesh, the armature modifier tells the exporter which rig to use.
 
 Animation comes from the Action slot assigned to the armature. Export is limited to planar FK channels from one Action. Euler animation uses the configured rotation axis. Quaternion and axis-angle keys are sampled around that axis. Bake IK, constraints, or NLA animation to FK in Blender first. The exporter skips driven opacity.
 
