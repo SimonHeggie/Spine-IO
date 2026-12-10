@@ -78,8 +78,9 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT, *
     if ignore_name.strip():
         log(f"Ignored texture folder: {ignore_name.strip()}")
 
+    scene = bpy.context.scene
+    exposures = {}
     try:
-        scene = bpy.context.scene
         arm = active_armature()
         if arm is None:
             meshes = [obj for obj in bpy.context.view_layer.objects
@@ -418,6 +419,8 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT, *
                 for attachment in attachments:
                     attachment["path"] = attachment["path"].removeprefix("textures/")
 
+        log(f"[SpineExport] Images folder relative to JSON: {images_root}")
+
         spine_doc = {
             "skeleton": {
                 "hash": "",
@@ -449,6 +452,11 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT, *
         log(tb)
         out_log.write_text("\n".join(LOG), encoding="utf-8")
         raise
+    finally:
+        if exposures and not bpy.app.background:
+            # Restoring via frame_set evaluates the scene but only redraws windows.
+            # Reassign the same subframe to also queue Blender's timeline refresh.
+            scene.frame_subframe = scene.frame_subframe
 
     out_log.write_text("\n".join(LOG), encoding="utf-8")
     print(f"[SpineExport] Log written: {out_log}")

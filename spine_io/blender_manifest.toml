@@ -2,7 +2,7 @@ schema_version = "1.0.0"
 
 id = "spine_io"
 name = "Spine IO"
-version = "0.0.6"
+version = "0.0.7"
 
 type = "add-on"
 tagline = "Export bone-driven Spine and DragonBones JSON"

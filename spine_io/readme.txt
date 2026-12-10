@@ -1,4 +1,4 @@
-Spine IO 0.0.6
+Spine IO 0.0.7
 Simon Heggie · GPL-3.0-or-later · Blender 4.5 LTS and later
 
 Save the blend file. Select the armature if the character has one. Choose File → Export →
