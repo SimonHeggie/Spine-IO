@@ -1,6 +1,7 @@
 """Serialization for the supported Spine and DragonBones JSON profiles."""
 
 import math
+import os
 from pathlib import Path
 
 
@@ -27,11 +28,43 @@ def export_path(path, profile):
     return path
 
 
-def serialize(document, profile, name, fps):
+def serialize(document, profile, name, fps, json_dir):
     if profile == "DRAGONBONES_55":
         return _dragonbones(document, name, fps)
     document["skeleton"]["spine"] = SPINE_VERSIONS[profile]
+    _set_spine_image_root(document, json_dir)
     return document
+
+
+def _set_spine_image_root(document, json_dir):
+    """Split loose image locations into the Spine Images path and attachment paths."""
+    attachments = [
+        attachment
+        for skin in document["skins"]
+        for slot in skin["attachments"].values()
+        for attachment in slot.values()
+    ]
+    if not attachments:
+        return
+
+    json_dir = Path(os.path.abspath(json_dir))
+    paths = [Path(os.path.abspath(json_dir / attachment["path"])) for attachment in attachments]
+    texture_dir = json_dir / "textures"
+    if all(path.is_relative_to(texture_dir) for path in paths):
+        image_dir = texture_dir
+    else:
+        image_dir = Path(os.path.commonpath([path.parent for path in paths]))
+
+    relative_root = Path(os.path.relpath(image_dir, json_dir)).as_posix()
+    if relative_root == ".":
+        images = "./"
+    elif relative_root == ".." or relative_root.startswith("../"):
+        images = relative_root + "/"
+    else:
+        images = f"./{relative_root}/"
+    document["skeleton"]["images"] = images
+    for attachment, path in zip(attachments, paths):
+        attachment["path"] = path.relative_to(image_dir).as_posix()
 
 
 def _db_transform(x=0, y=0, angle=0):

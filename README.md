@@ -1,6 +1,6 @@
 # Spine-IO
 
-Spine IO exports Blender rigs and animation to Spine and DragonBones JSON. Version 0.0.8 requires Blender 4.5 LTS or later. I called it Spine-IO because I'd like to add importing later.
+Spine IO exports Blender rigs and animation to Spine and DragonBones JSON. Version 0.0.9 requires Blender 4.5 LTS or later. I called it Spine-IO because I'd like to add importing later.
 
 By Simon Heggie. [GPL-3.0-or-later](LICENSE).
 
@@ -21,7 +21,11 @@ For the older build that works with Blender 4.2, see [Spine IO on Blender Extens
 | Spine 3.8 | `3.8.99` | Spine 3.8 or Rigby2D |
 | DragonBones 5.5 | `5.5` | Rigby2D or a pipeline using the COA Tools 2 data format |
 
-Turn on **Copy Textures** to copy images into `textures/` next to the JSON. Choose **Source Folders** to keep the source hierarchy or **Blender Collections** to use the order of collections and subcollections. **Detect and Ignore Collection Folders** skips folders with the given name. The default is `textures` and it also matches `Textures`. With **Copy Textures** off, the JSON points to the source files. DragonBones writes a `*_ske.json` file and uses loose images. Pack an atlas separately if your target needs one. In Rigby2D's browser editor, select the JSON and its images together. The browser can only read files you provide. A saved `.rigby` includes the images and opens by itself.
+Turn on **Copy Textures** to copy images into `textures/` next to the JSON. Choose **Source Folders** to keep the source hierarchy or **Blender Collections** to use the order of collections and subcollections. **Detect and Ignore Collection Folders** skips folders with the given name. The default is `textures` and it also matches `Textures`. With **Copy Textures** off, PNGs and other supported source images stay where they are. EXR images still get exported as PNGs.
+
+- **Spine 3.8, 4.2 and 4.3.** The JSON's `skeleton.images` sets the Images folder. With copied textures it is `./textures/`. Attachment paths start inside that folder, for example `Body/Head`. If an existing Spine project keeps its old Images path on import, set the Images node to the exported texture folder.
+- **DragonBones 5.5.** The `*_ske.json` file uses display paths such as `textures/Body/Head` for loose images. A DragonBones atlas uses matching display paths as region names and has its own `*_tex.json` and PNG.
+- **Rigby2D.** For a Spine export with loose images, Rigby2D uses the Images folder and attachment path. For an atlas export, it matches attachment paths or names to atlas region names. In the browser, select the JSON, atlas and page PNGs together. For a single file, save as `.rigby` to embed the images.
 
 The **Spine-IO** tab in the 3D Viewport sidebar has Quick Export and the blend mode controls. Quick Export remembers the last path and format.
 

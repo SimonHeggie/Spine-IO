@@ -141,7 +141,11 @@ def run(folder):
             assert doc["version"] == "5.5"
             armature = doc["armature"][0]
             assert armature["slot"][0]["blendMode"] == "screen"
-            assert armature["skin"][0]["slot"][0]["display"][0]["weights"]
+            displays = armature["skin"][0]["slot"][0]["display"]
+            assert displays[0]["weights"]
+            for display in displays:
+                assert display["path"].startswith("textures/")
+                assert (folder / f'{display["path"]}.png').is_file()
             animation = armature["animation"][0]
             assert [key["value"] for key in animation["slot"][0]["displayFrame"]] == [0, 1, -1, 0, 0]
             assert math.isclose(animation["bone"][0]["rotateFrame"][-1]["rotate"], -60, abs_tol=1e-5)
@@ -155,9 +159,9 @@ def run(folder):
         assert first["vertices"] != second["vertices"]
         assert len(first["vertices"]) > len(first["uvs"])
         for mesh in attachments.values():
-            assert doc["skeleton"]["images"] == "./"
-            assert mesh["path"].startswith("textures/")
-            assert (folder / f'{mesh["path"]}.png').is_file()
+            assert doc["skeleton"]["images"] == "./textures/"
+            assert mesh["path"].startswith("Cels/")
+            assert (folder / doc["skeleton"]["images"] / f'{mesh["path"]}.png').is_file()
         anim = doc["animations"]["Shared action"]
         keys = anim["slots"]["Cel"]["attachment"]
         assert [key["name"] for key in keys] == ["Cel_0001", "Cel_0002", None, "Cel_0001", "Cel_0001"]

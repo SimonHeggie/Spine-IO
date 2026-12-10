@@ -411,10 +411,6 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT, *
                 bounds = {"x": left, "y": bottom, "width": round(right - left, 4),
                           "height": round(top - bottom, 4)}
 
-        # Attachment paths are already relative to the JSON. Keep the full
-        # on-disk path visible in each attachment, including textures/.
-        log("[SpineExport] Attachment paths are relative to the JSON folder")
-
         spine_doc = {
             "skeleton": {
                 "hash": "",
@@ -433,11 +429,12 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT, *
             "animations": animations_out
         }
 
-        out_json.write_text(
-            json.dumps(serialize(spine_doc, profile, base_name.removesuffix("_ske"), fps),
-                       ensure_ascii=False, indent=2),
-            encoding="utf-8"
-        )
+        document = serialize(spine_doc, profile, base_name.removesuffix("_ske"), fps, base_dir)
+        if profile == "DRAGONBONES_55":
+            log("[SpineExport] DragonBones display paths are relative to the JSON folder")
+        else:
+            log(f"[SpineExport] Spine Images folder: {document['skeleton']['images']}")
+        out_json.write_text(json.dumps(document, ensure_ascii=False, indent=2), encoding="utf-8")
         log(f"[SpineExport] Wrote: {out_json}")
 
     except Exception as ex:
