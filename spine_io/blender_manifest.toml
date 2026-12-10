@@ -1,0 +1,24 @@
+schema_version = "1.0.0"
+
+id = "spine_io"
+name = "Spine IO"
+version = "0.0.4"
+
+type = "add-on"
+tagline = "Export bone-driven Spine and DragonBones JSON"
+maintainer = "Simon Heggie"
+
+blender_version_min = "4.5.0"
+
+license = [
+  "SPDX:GPL-3.0-or-later",
+]
+
+tags = [
+  "Import-Export",
+  "Rigging",
+  "Animation",
+]
+
+[permissions]
+files = "Read textures and write Spine JSON"

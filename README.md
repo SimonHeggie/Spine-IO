@@ -1,10 +1,9 @@
 Spine-IO
-Open source Spine 4.3 JSON Exporter for Blender — OCA/OCO-friendly pipeline
+Open source Spine and DragonBones JSON exporter for Blender, with OCA/OCO-friendly image paths
 
 Author: Simon Heggie
 Status: Experimental (Alpha)
-Blender: 4.2+
-Spine Target: 4.3.39-beta
+Blender: 4.5 LTS and later
 License: GPL-3.0 license
 
 CLICK THE VIDEO THUMBNAIL BELOW TO SEE A DEMONSTRATION:
@@ -13,40 +12,26 @@ CLICK THE VIDEO THUMBNAIL BELOW TO SEE A DEMONSTRATION:
 
 ### What is Spine-IO?
 
-Spine-IO is a set of tightly-integrated Blender extension modules that export Blender armatures, meshes, weights, UVs, and blend-modes into valid Spine 4.3 JSON — supporting complex deformation meshes, OCA/OCO workflows, and non-destructive material setups.
+Spine-IO exports Blender armatures, meshes, weights, UVs, planar FK animation, and image sequences to Spine and DragonBones JSON.
 
 For now this is just an exporter, but I called this IO because Importing is planned.
 
-## Installation (Easy)
+## Installation and export
 
-Go to your Extensions manager in Preferences, search for 'Spine-IO' and download.
+1. In Blender 4.5 or later, open **Edit → Preferences → Get Extensions** and choose **Install from Disk**. Select the release ZIP.
+2. Save your blend file and select the armature you want to export.
+3. Open **File → Export → Spine / DragonBones (.json)**. Choose a format and enable **Copy Textures** if you want a self-contained set of loose images.
 
-## Installation (Manual)
-As a Blender 4.2+ Extension (recommended)
+| Format | Output version | Receiver |
+| --- | --- | --- |
+| Spine 4.3.39-beta | `4.3.39-beta` | Existing Spine IO projects |
+| Spine 4.2 | `4.2.0` | Spine 4.2 and Rigby2D |
+| Spine 3.8 | `3.8.99` | Spine 3.8 and Rigby2D |
+| DragonBones 5.5 | `5.5` | COA Tools 2 data version and Rigby2D |
 
-Go to Edit → Preferences → Extensions.
+The **Spine-IO** sidebar tab offers Quick Export with the last used path and the selected format. It also lists blend modes for selected mesh materials.
 
-Install from ZIP (or symlink into the extensions directory).
-
-Enable “Spine-IO (Spine 4.3 JSON Exporter)”.
-
-As a legacy Add-on
-
-Edit → Preferences → Add-ons → Install…
-
-Choose the ZIP file.
-
-Enable Spine-IO (Spine 4.3 JSON Exporter).
-
-## Where it appears in Blender
-
-File → Export → Spine (.json) — opens export dialog
-
-3D Viewport → Sidebar → Spine-IO tab — Quick Export + Blend-Mode Manager containing:
-
-- Quick Exporter (including Texture export ON/OFF)
-
-- Blender mode manager.
+DragonBones exports produce `*_ske.json` and can copy loose textures. Rigby2D can resolve these images by path. A receiver that requires a texture atlas needs a separate packing step.
 
 ## CURRENT WORKING FEATURES
 ✔ Full Mesh Pipeline
@@ -59,7 +44,7 @@ Spine-compatible edge encoding
 
 Automatic hull detection
 
-Works for weighted and unweighted meshes*
+Works for weighted and unweighted meshes
 
 ✔ Bones & Armature
 
@@ -81,83 +66,36 @@ Correct per-bone coordinates in Spine space
 
 ✔ Animations
 
-FK only (for now)
+Exports the active Action slot assigned to the armature. Euler animation uses the configured rotation axis. Quaternion and axis-angle animation are sampled around that axis.
 
-Exports one Blender Action bound to the armature
+✔ Materials → Blend Modes
 
-Spine-compatible timelines
+Normal, Screen, Additive and Multiply use transparent and emission shaders, as in HandOff Scene Contents. Existing BLEND-MODE node groups still export with their original mapping. HandOff Hard Light exports as Normal and is recorded in the export log.
 
-✔ Materials → Spine Blend Modes
+✔ Image Sequences
 
-A full procedural BLEND-MODE node is generated automatically for materials with the BLEND-MODE node applied. On the right side menu in the viewport in 'Spine-IO' under 'Spine Blend-Modes', you can add this effect to your materials from a blend mode drop down from a list of your selected objects.
+Numbered image sequences follow Blender’s image-user timing. For HandOff-style stepped exposures, set **Frames** to 1 and animate **Offset**. The exporter creates attachment swaps for the active drawings and follows keyed render visibility and crop placement. It samples whole frames across the scene playback range with the armature’s active Action.
 
-Normal
-
-Add (screen)
-
-Luminosity (Spine “additive”)
-
-Multiply
-
-The exporter detects the active material blend output and writes:
-
-"blend": "normal|additive|multiply|screen"
-
-✔ UI Tools
-
-Quick Export (no dialog, uses remembered path)
-
-Safe file-path resolver
-
-Real-time blend-mode syncing via background timer
-
-Material browser inside the Spine-IO panel
-
-✔ OCA/OCO-compatible Image Pathing
-
-Automatically strips <filename>.OCA/ folder
-
-Normalizes child texture directories
-
-Subfolders preserved automatically
-
-Works even with mixed or unusual folder structures
-
-Blender → Spine image mapping is stable and predictable
+Copied textures are placed under `textures/` with their folder structure. Without **Copy Textures**, the JSON references the original files. Keep the loose images available at those paths.
 
 ✔ Automatic Parenting Fix
 
 Weighted meshes get properly attached to the correct armature bones even if the mesh was left unparented in Blender.
 
-## KNOWN ISSUES / BUGS
-⚠ ### 1. Occasional UI Slowdown
+## Current limitations
 
-The background sync timer (_sync_material_blend_modes) can cause:
+- The exporter retains the existing 90° root convention. Keep the rig’s neutral root at the origin.
+- The animation targets are 2D and export the planar FK channels of one active Action. IK, constraints, NLA blending, and driven opacity need separate baking or authoring.
+- Each exported mesh uses its first material slot. Sequences need readable, numbered source images on disk.
 
-momentary pauses in the UI
+## Development
 
-rare dependency graph updates
+Run the regression scene on the supported Blender versions.
 
-Cause: Scanning all materials every 0.5 seconds
-Status: Needs throttling, caching, or a smarter event-based trigger.
-
-⚠ ### 2. Root bone world-space rotation hack
-
-Currently the exporter still relies on the 90° rotation patch in rig-space conversion.
-
-Status: Export still works, but we want a clean rig-space transform.
-You require to manually use a root bone as the first and top most bone in the hiearchy that stays in the centre of the world, and you must keep it locked and zeroed.
-
-In the future I will automate this for the user and adjust the world coordinate conversation process so that he 90 degree is no longer required.
-
-⚠ ### 3. Only FK animation supported
-
-This is a limitation, not a bug — but worth noting.
-The next thing to be supported for this is IK controls.
-
-⚠ ### 4. Only weighted meshes are supported at the moment. *
-
-If you attatch a non-weighted mesh it will be in the centre of the world.
+```sh
+blender -b --factory-startup --python-exit-code 1 --python tests/blender_export.py
+blender --command extension build --source-dir spine_io --output-dir dist
+```
 
 ## ROADMAP — NEXT FEATURES TO ADD
 🔥 High Priority (Character Animation Requirements)
