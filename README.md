@@ -1,134 +1,44 @@
-Spine-IO
-Open source Spine and DragonBones JSON exporter for Blender, with OCA/OCO-friendly image paths
+# Spine IO
 
-Author: Simon Heggie
-Status: Experimental (Alpha)
-Blender: 4.5 LTS and later
-License: GPL-3.0 license
+Spine IO exports Blender rigs and animation to Spine and DragonBones JSON. It requires Blender 4.5 LTS or later.
 
-CLICK THE VIDEO THUMBNAIL BELOW TO SEE A DEMONSTRATION:
+By Simon Heggie. [GPL-3.0-or-later](LICENSE). [Watch the original demo](https://odysee.com/@DigitalArtFreedom:6/EP-0001_Blender-Spine-IO_pre-release).
 
-[![EP-0001 Blender–Spine IO pre-release](https://img.youtube.com/vi/62W1ierof6g/maxresdefault.jpg)](https://odysee.com/@DigitalArtFreedom:6/EP-0001_Blender-Spine-IO_pre-release)
+## Install and export
 
-### What is Spine-IO?
-
-Spine-IO exports Blender armatures, meshes, weights, UVs, planar FK animation, and image sequences to Spine and DragonBones JSON.
-
-For now this is just an exporter, but I called this IO because Importing is planned.
-
-## Installation and export
-
-1. In Blender 4.5 or later, open **Edit → Preferences → Get Extensions** and choose **Install from Disk**. Select the release ZIP.
+1. In Blender, open **Edit > Preferences > Get Extensions**. Choose **Install from Disk** and select the release ZIP.
 2. Save your blend file and select the armature you want to export.
-3. Open **File → Export → Spine / DragonBones (.json)**. Choose a format and enable **Copy Textures** if you want a self-contained set of loose images.
+3. Open **File > Export > Spine / DragonBones (.json)** and choose the format you need.
 
-| Format | Output version | Receiver |
-| --- | --- | --- |
-| Spine 4.3.39-beta | `4.3.39-beta` | Existing Spine IO projects |
-| Spine 4.2 | `4.2.0` | Spine 4.2 and Rigby2D |
-| Spine 3.8 | `3.8.99` | Spine 3.8 and Rigby2D |
-| DragonBones 5.5 | `5.5` | COA Tools 2 data version and Rigby2D |
+The menu has Spine 4.3.39-beta, Spine 4.2 (`4.2.0`), Spine 3.8 (`3.8.99`), and DragonBones 5.5. Rigby2D can read the Spine 4.2, Spine 3.8, and DragonBones files. DragonBones 5.5 is the version COA Tools 2 exports.
 
-The **Spine-IO** sidebar tab offers Quick Export with the last used path and the selected format. It also lists blend modes for selected mesh materials.
+Turn on **Copy Textures** to copy images into `textures/` next to the JSON. Otherwise the JSON points to the source files. DragonBones writes a `*_ske.json` file and uses loose images. Pack an atlas separately if your target needs one.
 
-DragonBones exports produce `*_ske.json` and can copy loose textures. Rigby2D can resolve these images by path. A receiver that requires a texture atlas needs a separate packing step.
+The **Spine-IO** tab in the 3D Viewport sidebar has Quick Export and the blend mode controls. Quick Export remembers the last path and format.
 
-## CURRENT WORKING FEATURES
-✔ Full Mesh Pipeline
+## Rigs and animation
 
-Tris, quads, ngons → correctly triangulated
+Keep the rig's neutral root at the origin. The exporter uses the original 90-degree root rotation. It exports weighted and unweighted meshes with UVs, triangles, hulls, and internal edges. The default is four bone influences per vertex. For an unparented mesh, the armature modifier tells the exporter which rig to use.
 
-Internal edges supported
+Animation comes from the Action slot assigned to the armature. Export is limited to planar FK channels from one Action. Euler animation uses the configured rotation axis. Quaternion and axis-angle keys are sampled around that axis. Bake IK, constraints, or NLA animation to FK in Blender first. The exporter skips driven opacity.
 
-Spine-compatible edge encoding
+## Images and blend modes
 
-Automatic hull detection
+The exporter uses the mesh's first material slot. Image sequences need numbered files on disk. To hold a drawing on screen as in HandOff, set **Frames** to 1 on the image texture node and keyframe **Offset** whenever the drawing changes. Spine IO samples the scene's frame range and writes attachment changes, including keyed visibility and crop placement.
 
-Works for weighted and unweighted meshes
+The blend modes are Normal, Screen, Additive, and Multiply. Existing Spine IO blend nodes keep their original mapping. A HandOff material using Hard Light exports as Normal. The export log records the change.
 
-✔ Bones & Armature
+## Tests and builds
 
-All bones exported with correct parent hierarchy
-
-Bone lengths correctly computed
-
-Accurate transforms using local rig-space frame
-
-Auto-scaled export (or constant scale mode)
-
-✔ Weights
-
-Up to 4 influences per vertex (configurable)
-
-Automatic fallback bones
-
-Correct per-bone coordinates in Spine space
-
-✔ Animations
-
-Exports the active Action slot assigned to the armature. Euler animation uses the configured rotation axis. Quaternion and axis-angle animation are sampled around that axis.
-
-✔ Materials → Blend Modes
-
-Normal, Screen, Additive and Multiply use transparent and emission shaders, as in HandOff Scene Contents. Existing BLEND-MODE node groups still export with their original mapping. HandOff Hard Light exports as Normal and is recorded in the export log.
-
-✔ Image Sequences
-
-Numbered image sequences follow Blender’s image-user timing. For HandOff-style stepped exposures, set **Frames** to 1 and animate **Offset**. The exporter creates attachment swaps for the active drawings and follows keyed render visibility and crop placement. It samples whole frames across the scene playback range with the armature’s active Action.
-
-Copied textures are placed under `textures/` with their folder structure. Without **Copy Textures**, the JSON references the original files. Keep the loose images available at those paths.
-
-✔ Automatic Parenting Fix
-
-Weighted meshes get properly attached to the correct armature bones even if the mesh was left unparented in Blender.
-
-## Current limitations
-
-- The exporter retains the existing 90° root convention. Keep the rig’s neutral root at the origin.
-- The animation targets are 2D and export the planar FK channels of one active Action. IK, constraints, NLA blending, and driven opacity need separate baking or authoring.
-- Each exported mesh uses its first material slot. Sequences need readable, numbered source images on disk.
-
-## Development
-
-Run the regression scene on the supported Blender versions.
+Run the exporter test from the repository root.
 
 ```sh
 blender -b --factory-startup --python-exit-code 1 --python tests/blender_export.py
 blender --command extension build --source-dir spine_io --output-dir dist
 ```
 
-## ROADMAP — NEXT FEATURES TO ADD
-🔥 High Priority (Character Animation Requirements)
+## Plans
 
-Correct world → Spine transform (remove 90° hack)
+Clean up the root transform, support control bones, and export IK, constraints, and driver animation. Other planned work includes exporting multiple Actions, skin swaps, slot colours and two-colour tint, and naming slots from PSD or Krita layers.
 
-Add support for controller bones (non-deforming bones)
-
-Driver support
-
-especially bone-driven alpha
-
-later: shader-based effects or colour drivers
-
-IK and Constraints
-
-
-🔥 Medium Priority
-
-Multiple Action export → multiple Spine animations
-
-Skin swapping (Spine skins)
-
-Slot colour and dark-color export
-
-Two-colour tint support
-
-Automatic PSD/Krita layer naming → slot names
-
-🔥 Low Priority (but eventually needed)
-
-Full Importer for Spine → Blender
-
-UI merging for multi-rig scenes
-
-Export presets (profiles for Godot/Armory/Unity)
+Importing, tools for scenes with multiple rigs, and export presets for Godot, Armory, and Unity are longer-term plans.
