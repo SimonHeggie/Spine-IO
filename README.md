@@ -1,6 +1,6 @@
 # Spine-IO
 
-Spine IO exports Blender rigs and animation to Spine and DragonBones JSON. Version 0.0.7 requires Blender 4.5 LTS or later. I called it Spine-IO because I'd like to add importing later.
+Spine IO exports Blender rigs and animation to Spine and DragonBones JSON. Version 0.0.8 requires Blender 4.5 LTS or later. I called it Spine-IO because I'd like to add importing later.
 
 By Simon Heggie. [GPL-3.0-or-later](LICENSE).
 

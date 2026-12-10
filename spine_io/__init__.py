@@ -4,7 +4,7 @@
 bl_info = {
     "name": "Spine IO",
     "author": "Simon Heggie",
-    "version": (0, 0, 7),
+    "version": (0, 0, 8),
     "blender": (4, 5, 0),
     "location": "File > Export > Spine / DragonBones (.json), 3D Viewport > Sidebar > Spine-IO",
     "description": "Export armatures, meshes, and animation to Spine or DragonBones JSON.",

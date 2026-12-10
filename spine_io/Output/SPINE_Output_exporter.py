@@ -411,22 +411,16 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT, *
                 bounds = {"x": left, "y": bottom, "width": round(right - left, 4),
                           "height": round(top - bottom, 4)}
 
-        images_root = "./"
-        if profile != "DRAGONBONES_55":
-            attachments = [attachment for slot in skin_atts.values() for attachment in slot.values()]
-            if attachments and all(attachment["path"].startswith("textures/") for attachment in attachments):
-                images_root = "./textures/"
-                for attachment in attachments:
-                    attachment["path"] = attachment["path"].removeprefix("textures/")
-
-        log(f"[SpineExport] Images folder relative to JSON: {images_root}")
+        # Attachment paths are already relative to the JSON. Keep the full
+        # on-disk path visible in each attachment, including textures/.
+        log("[SpineExport] Attachment paths are relative to the JSON folder")
 
         spine_doc = {
             "skeleton": {
                 "hash": "",
                 **bounds,
                 "fps": fps,
-                "images": images_root
+                "images": "./"
             },
             "bones": bones_out,
             "slots": slots_out,
