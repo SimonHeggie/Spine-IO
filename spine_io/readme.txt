@@ -1,4 +1,4 @@
-Spine IO 0.0.5
+Spine IO 0.0.6
 Simon Heggie · GPL-3.0-or-later · Blender 4.5 LTS and later
 
 Save the blend file. Select the armature if the character has one. Choose File → Export →
@@ -15,3 +15,7 @@ An atlas can be packed separately when the destination needs one.
 
 For artwork without an armature, the exporter adds a root bone to the
 JSON. EXR textures are exported as PNGs. Grease Pencil is skipped.
+
+Texture Folders can follow the source folders or Blender collections.
+Detect and Ignore Collection Folders skips the named folder regardless
+of case. The default name is textures.

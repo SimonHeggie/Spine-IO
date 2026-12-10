@@ -22,7 +22,8 @@ from .SPINE_Output_rigspace import (
 from .SPINE_Output_helpers import normalize_deg, is_vertical_rel_deg, rotate2d
 
 from .SPINE_Output_images_uv import (
-    first_image_and_uvmap_for_obj, object_texture, texture_region, texture_size, sequence_exposures
+    collection_folders, first_image_and_uvmap_for_obj, object_texture,
+    sequence_exposures, texture_region, texture_size
 )
 
 from .SPINE_Output_meshutils import (
@@ -40,7 +41,8 @@ from .SPINE_Output_animation import action_curves, build_animations
 from .SPINE_Output_formats import DEFAULT_FORMAT, export_path, serialize
 
 
-def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT):
+def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT, *,
+               texture_layout="SOURCE", ignore_texture_folders=True, texture_folder_name="textures"):
     """Export a rig or flat mesh artwork to the selected JSON format."""
 
     # Resolve the .blend path (used only for the legacy no-arg mode)
@@ -62,12 +64,19 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT):
 
     # Decide texture copy behaviour
     do_copy_textures = COPY_IF_MISSING if copy_textures is None else bool(copy_textures)
+    texture_root = base_dir.resolve()
+    source_dir = blend_path.parent.resolve()
+    ignore_name = texture_folder_name if ignore_texture_folders else ""
+    collections = collection_folders(bpy.context.view_layer) if texture_layout == "COLLECTION" else {}
 
     log(f"=== {profile} Export Start ===")
     log(f"Blend: {blend_path}")
     log(f"JSON out: {out_json}")
     log(f"Base dir: {base_dir}")
     log(f"Copy textures: {do_copy_textures}")
+    log(f"Texture folders: {texture_layout}")
+    if ignore_name.strip():
+        log(f"Ignored texture folder: {ignore_name.strip()}")
 
     try:
         scene = bpy.context.scene
@@ -176,7 +185,6 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT):
         slots_out = []
         skin_atts = {}
         slot_timelines = {}
-        drawing_assets = {}
 
         # ============== attachments ==============
         for o in meshes:
@@ -217,9 +225,12 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT):
             drawings = exposures.get(slot_name)
             texture = object_texture(o)
             image = texture.image if texture else None
-            region_path = (texture_region(base_dir.resolve(), src_path, stem, do_copy_textures,
-                                          scene=scene, source_image=image)
-                           if not drawings else None)
+            def region_for(path):
+                return texture_region(texture_root, path, stem, do_copy_textures,
+                                      scene=scene, source_image=image, source_dir=source_dir,
+                                      collections=collections.get(slot_name), ignore_name=ignore_name)
+
+            region_path = region_for(src_path) if not drawings else None
 
             # ---------------- UV layer ----------------
             if uvmap_name and uvmap_name in me.uv_layers:
@@ -355,6 +366,7 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT):
                 attachments = skin_atts.setdefault(slot_name, {})
                 keys = []
                 names = {}
+                drawing_assets = {}
                 for time, path, matrix in drawings:
                     attachment = None
                     if path is not None:
@@ -364,9 +376,7 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT):
                             attachment = f"{slot_name}_{len(names) + 1:04d}"
                             names[key] = attachment
                             if path not in drawing_assets:
-                                region = texture_region(base_dir.resolve(), path, stem, do_copy_textures,
-                                                        scene=scene, source_image=image)
-                                drawing_assets[path] = (region, *texture_size(path))
+                                drawing_assets[path] = (region_for(path), *texture_size(path))
                             region, width, height = drawing_assets[path]
                             attachments[attachment] = {
                                 **att, "name": attachment, "vertices": encode_vertices(matrix),
@@ -400,12 +410,20 @@ def export_now(out_json_path=None, copy_textures=None, profile=DEFAULT_FORMAT):
                 bounds = {"x": left, "y": bottom, "width": round(right - left, 4),
                           "height": round(top - bottom, 4)}
 
+        images_root = "./"
+        if profile != "DRAGONBONES_55":
+            attachments = [attachment for slot in skin_atts.values() for attachment in slot.values()]
+            if attachments and all(attachment["path"].startswith("textures/") for attachment in attachments):
+                images_root = "./textures/"
+                for attachment in attachments:
+                    attachment["path"] = attachment["path"].removeprefix("textures/")
+
         spine_doc = {
             "skeleton": {
                 "hash": "",
                 **bounds,
                 "fps": fps,
-                "images": "./"
+                "images": images_root
             },
             "bones": bones_out,
             "slots": slots_out,

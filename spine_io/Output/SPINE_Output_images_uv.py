@@ -86,21 +86,55 @@ def _convert_exr(path, destination, scene, source_image):
         bpy.data.images.remove(image)
 
 
-def texture_region(root, path, fallback, copy, *, scene, source_image=None):
+def collection_folders(view_layer):
+    """Return the first collection path for each object in this view layer."""
+    folders = {}
+
+    def visit(layer, parents):
+        if layer.exclude:
+            return
+        for obj in layer.collection.objects:
+            folders.setdefault(obj.name, parents)
+        for child in layer.children:
+            visit(child, (*parents, child.name))
+
+    visit(view_layer.layer_collection, ())
+    return folders
+
+
+def _texture_folders(path, source_dir, collections, ignore_name):
+    ignored = ignore_name.strip().casefold()
+    if collections is not None:
+        parts = collections
+    elif path.parent.is_relative_to(source_dir):
+        parts = path.parent.relative_to(source_dir).parts
+    else:
+        # External assets have no blend-relative tree. Use their named container
+        # when available, otherwise keep the nearest source directories.
+        parents = path.parent.parts
+        match = next((i for i in range(len(parents) - 1, -1, -1)
+                      if ignored and parents[i].casefold() == ignored), None)
+        parts = parents[match + 1:] if match is not None else parents[-PRESERVE_PARENT_DIRS:]
+
+    folders = []
+    for name in parts:
+        if name.casefold() == ignored or name.lower().endswith(".oca"):
+            continue
+        safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', name).strip(" .")
+        folders.append(safe or "_")
+    return folders
+
+
+def texture_region(root, path, fallback, copy, *, scene, source_image=None,
+                   source_dir, collections=None, ignore_name="textures"):
     if path is None:
         return fallback
     if not path.is_file():
         raise ValueError(f"Texture file is missing: {path}")
     convert = path.suffix.lower() == ".exr"
     if copy or convert:
-        parents = [
-            parent.name for parent in list(path.parents)[:PRESERVE_PARENT_DIRS]
-            if parent.name and not parent.name.lower().endswith(".oca")
-        ]
-        directory = root / "textures"
-        if convert:
-            directory /= "_converted"
-        destination = directory.joinpath(*reversed(parents), path.name)
+        folders = _texture_folders(path, source_dir, collections, ignore_name)
+        destination = root.joinpath("textures", *folders, path.name)
         destination.parent.mkdir(parents=True, exist_ok=True)
         if convert:
             destination = destination.with_suffix(".png")

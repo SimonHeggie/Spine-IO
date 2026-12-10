@@ -155,7 +155,7 @@ def run(folder):
         assert first["vertices"] != second["vertices"]
         assert len(first["vertices"]) > len(first["uvs"])
         for mesh in attachments.values():
-            assert (folder / f'{mesh["path"]}.png').is_file()
+            assert (folder / doc["skeleton"]["images"] / f'{mesh["path"]}.png').is_file()
         anim = doc["animations"]["Shared action"]
         keys = anim["slots"]["Cel"]["attachment"]
         assert [key["name"] for key in keys] == ["Cel_0001", "Cel_0002", None, "Cel_0001", "Cel_0001"]

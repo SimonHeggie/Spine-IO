@@ -1,6 +1,6 @@
 # Spine-IO
 
-Spine IO exports Blender rigs and animation to Spine and DragonBones JSON. Version 0.0.5 requires Blender 4.5 LTS or later. I called it Spine-IO because I'd like to add importing later.
+Spine IO exports Blender rigs and animation to Spine and DragonBones JSON. Version 0.0.6 requires Blender 4.5 LTS or later. I called it Spine-IO because I'd like to add importing later.
 
 By Simon Heggie. [GPL-3.0-or-later](LICENSE).
 
@@ -21,7 +21,7 @@ For the older build that works with Blender 4.2, see [Spine IO on Blender Extens
 | Spine 3.8 | `3.8.99` | Spine 3.8 or Rigby2D |
 | DragonBones 5.5 | `5.5` | Rigby2D or a pipeline using the COA Tools 2 data format |
 
-Turn on **Copy Textures** to copy images into `textures/` next to the JSON. Spine-IO keeps the nearby subfolders and skips `.oca` folders in the copied paths. With **Copy Textures** off, the JSON points to the source files. DragonBones writes a `*_ske.json` file and uses loose images. Pack an atlas separately if your target needs one.
+Turn on **Copy Textures** to copy images into `textures/` next to the JSON. Choose **Source Folders** to keep the source hierarchy or **Blender Collections** to use the order of collections and subcollections. **Detect and Ignore Collection Folders** skips folders with the given name. The default is `textures` and it also matches `Textures`. With **Copy Textures** off, the JSON points to the source files. DragonBones writes a `*_ske.json` file and uses loose images. Pack an atlas separately if your target needs one. In Rigby2D's browser editor, select the JSON and its images together. The browser can only read files you provide.
 
 The **Spine-IO** tab in the 3D Viewport sidebar has Quick Export and the blend mode controls. Quick Export remembers the last path and format.
 
