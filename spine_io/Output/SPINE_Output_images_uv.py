@@ -1,6 +1,8 @@
+import filecmp
 import os
 import re
 import shutil
+import tempfile
 from pathlib import Path
 
 import bpy
@@ -47,23 +49,98 @@ def texture_size(path):
         bpy.data.images.remove(image)
 
 
-def texture_region(root, path, fallback, copy):
+def _copy_texture(source, destination):
+    if destination.resolve() == source:
+        return
+    if destination.exists():
+        if not filecmp.cmp(source, destination, shallow=False):
+            raise ValueError(f"Texture export would overwrite a different file: {destination}")
+    else:
+        shutil.copy2(source, destination)
+
+
+def _convert_exr(path, destination, scene, source_image):
+    """Write a display PNG using the project's view transform and straight alpha."""
+    image = bpy.data.images.load(str(path), check_existing=False)
+    conversion = None
+    try:
+        if source_image is not None:
+            image.colorspace_settings.name = source_image.colorspace_settings.name
+            image.alpha_mode = source_image.alpha_mode
+        conversion = bpy.data.scenes.new("Spine IO texture conversion")
+        conversion.display_settings.display_device = scene.display_settings.display_device
+        for setting in ("view_transform", "look", "exposure", "gamma"):
+            setattr(conversion.view_settings, setting, getattr(scene.view_settings, setting))
+        image_format = conversion.render.image_settings
+        image_format.file_format = 'PNG'
+        image_format.color_mode = 'RGBA'
+        image_format.color_depth = '8'
+        conversion.render.dither_intensity = 0
+        with tempfile.TemporaryDirectory(dir=destination.parent) as staging:
+            png = Path(staging) / destination.name
+            image.save_render(str(png), scene=conversion)
+            _copy_texture(png, destination)
+    finally:
+        if conversion is not None:
+            bpy.data.scenes.remove(conversion)
+        bpy.data.images.remove(image)
+
+
+def collection_folders(view_layer):
+    """Return the first collection path for each object in this view layer."""
+    folders = {}
+
+    def visit(layer, parents):
+        if layer.exclude:
+            return
+        for obj in layer.collection.objects:
+            folders.setdefault(obj.name, parents)
+        for child in layer.children:
+            visit(child, (*parents, child.name))
+
+    visit(view_layer.layer_collection, ())
+    return folders
+
+
+def _texture_folders(path, source_dir, collections, ignore_name):
+    ignored = ignore_name.strip().casefold()
+    if collections is not None:
+        parts = collections
+    elif path.parent.is_relative_to(source_dir):
+        parts = path.parent.relative_to(source_dir).parts
+    else:
+        # External assets have no blend-relative tree. Use their named container
+        # when available, otherwise keep the nearest source directories.
+        parents = path.parent.parts
+        match = next((i for i in range(len(parents) - 1, -1, -1)
+                      if ignored and parents[i].casefold() == ignored), None)
+        parts = parents[match + 1:] if match is not None else parents[-PRESERVE_PARENT_DIRS:]
+
+    folders = []
+    for name in parts:
+        if name.casefold() == ignored or name.lower().endswith(".oca"):
+            continue
+        safe = re.sub(r'[<>:"/\\|?*\x00-\x1f]', '_', name).strip(" .")
+        folders.append(safe or "_")
+    return folders
+
+
+def texture_region(root, path, fallback, copy, *, scene, source_image=None,
+                   source_dir, collections=None, ignore_name="textures"):
     if path is None:
         return fallback
     if not path.is_file():
         raise ValueError(f"Texture file is missing: {path}")
-    if copy:
-        parents = [
-            parent.name for parent in list(path.parents)[:PRESERVE_PARENT_DIRS]
-            if parent.name and not parent.name.lower().endswith(".oca")
-        ]
-        destination = root.joinpath("textures", *reversed(parents), path.name)
+    convert = path.suffix.lower() == ".exr"
+    if copy or convert:
+        folders = _texture_folders(path, source_dir, collections, ignore_name)
+        destination = root.joinpath("textures", *folders, path.name)
         destination.parent.mkdir(parents=True, exist_ok=True)
-        if destination.resolve() != path:
-            if destination.exists() and destination.read_bytes() != path.read_bytes():
-                raise ValueError(f"Texture export would overwrite a different file: {destination}")
-            if not destination.exists():
-                shutil.copy2(path, destination)
+        if convert:
+            destination = destination.with_suffix(".png")
+            _convert_exr(path, destination, scene, source_image)
+        else:
+            _copy_texture(path, destination)
         path = destination
     return Path(os.path.relpath(path, root)).with_suffix("").as_posix()
 

@@ -4,7 +4,7 @@
 bl_info = {
     "name": "Spine IO",
     "author": "Simon Heggie",
-    "version": (0, 0, 4),
+    "version": (0, 0, 9),
     "blender": (4, 5, 0),
     "location": "File > Export > Spine / DragonBones (.json), 3D Viewport > Sidebar > Spine-IO",
     "description": "Export armatures, meshes, and animation to Spine or DragonBones JSON.",
@@ -19,6 +19,30 @@ from pathlib import Path
 from .Output import SPINE_Output_exporter
 from .Output.SPINE_Output_formats import DEFAULT_FORMAT, EXPORT_FORMATS, export_path
 from .Edit import BLENDER_Edit_BLEND_MODE
+
+
+TEXTURE_LAYOUT_ITEMS = (
+    ('SOURCE', "Source Folders", "Use the source image folder hierarchy"),
+    ('COLLECTION', "Blender Collections", "Use the Blender collection hierarchy"),
+)
+IGNORE_FOLDERS = {
+    "name": "Detect and Ignore Collection Folders",
+    "description": "Omit matching folder or collection names when copying or converting textures",
+    "default": True,
+}
+FOLDER_NAME = {
+    "name": "Folder Name to Ignore",
+    "description": "Match this folder or collection name without regard to case",
+    "default": "textures",
+}
+TEXTURE_PATH_SETTINGS = ("texture_layout", "ignore_texture_folders", "texture_folder_name")
+
+
+def draw_texture_paths(layout, settings):
+    layout.prop(settings, "texture_layout")
+    layout.prop(settings, "ignore_texture_folders")
+    if settings.ignore_texture_folders:
+        layout.prop(settings, "texture_folder_name")
 
 
 # ------------------------------------------------------------------------
@@ -42,11 +66,15 @@ class BlenderSpineIO_Preferences(AddonPreferences):
     )
 
     export_format: EnumProperty(name="Format", items=EXPORT_FORMATS, default=DEFAULT_FORMAT)
+    texture_layout: EnumProperty(name="Texture Folders", items=TEXTURE_LAYOUT_ITEMS, default='SOURCE')
+    ignore_texture_folders: BoolProperty(**IGNORE_FOLDERS)
+    texture_folder_name: StringProperty(**FOLDER_NAME)
 
     def draw(self, context):
         layout = self.layout
         layout.prop(self, "export_format")
         layout.prop(self, "export_textures")
+        draw_texture_paths(layout, self)
 
 
 # ------------------------------------------------------------------------
@@ -54,7 +82,7 @@ class BlenderSpineIO_Preferences(AddonPreferences):
 # ------------------------------------------------------------------------
 
 class BLENDER_SPINE_IO_OT_export_spine(Operator):
-    """Export the active armature and meshes using the selected JSON format"""
+    """Export the active rig or flat mesh artwork using the selected JSON format"""
     bl_idname = "spine_io.export_spine_json"
     bl_label = "Export Spine / DragonBones JSON"
     bl_options = {'REGISTER'}
@@ -69,11 +97,15 @@ class BLENDER_SPINE_IO_OT_export_spine(Operator):
     filter_glob: StringProperty(default="*.json", options={'HIDDEN'})
     check_existing: BoolProperty(default=True, options={'HIDDEN'})
     export_format: EnumProperty(name="Format", items=EXPORT_FORMATS, default=DEFAULT_FORMAT)
+    texture_layout: EnumProperty(name="Texture Folders", items=TEXTURE_LAYOUT_ITEMS, default='SOURCE')
+    ignore_texture_folders: BoolProperty(**IGNORE_FOLDERS)
+    texture_folder_name: StringProperty(**FOLDER_NAME)
     export_textures: BoolProperty(name="Copy Textures", description="Copy textures beside the JSON")
 
     def draw(self, context):
         self.layout.prop(self, "export_format")
         self.layout.prop(self, "export_textures")
+        draw_texture_paths(self.layout, self)
 
     def invoke(self, context, event):
         # Require saving before export
@@ -89,6 +121,9 @@ class BLENDER_SPINE_IO_OT_export_spine(Operator):
                 self.export_format = prefs.export_format
             if not self.properties.is_property_set("export_textures"):
                 self.export_textures = prefs.export_textures
+            for name in TEXTURE_PATH_SETTINGS:
+                if not self.properties.is_property_set(name):
+                    setattr(self, name, getattr(prefs, name))
 
         # Default = prefs path if present, otherwise beside the blend
         if prefs and prefs.last_export_path.strip():
@@ -116,6 +151,7 @@ class BLENDER_SPINE_IO_OT_export_spine(Operator):
                 out_json_path=str(out_path),
                 copy_textures=self.export_textures,
                 profile=profile,
+                **{name: getattr(self, name) for name in TEXTURE_PATH_SETTINGS},
             )
         except Exception as ex:
             import traceback
@@ -128,6 +164,8 @@ class BLENDER_SPINE_IO_OT_export_spine(Operator):
             prefs.last_export_path = str(out_path)
             prefs.export_format = profile
             prefs.export_textures = self.export_textures
+            for name in TEXTURE_PATH_SETTINGS:
+                setattr(prefs, name, getattr(self, name))
 
         self.report({'INFO'}, f"Exported: {out_str}")
         return {'FINISHED'}
@@ -179,12 +217,14 @@ class BLENDER_SPINE_IO_OT_export_spine_quick(Operator):
         profile = prefs.export_format if prefs else DEFAULT_FORMAT
         out_path = export_path(out_path, profile)
         copy_tex = prefs.export_textures if prefs else False
+        texture_paths = {name: getattr(prefs, name) for name in TEXTURE_PATH_SETTINGS} if prefs else {}
 
         try:
             out_str = SPINE_Output_exporter.export_now(
                 out_json_path=str(out_path),
                 copy_textures=copy_tex,
                 profile=profile,
+                **texture_paths,
             )
         except Exception as ex:
             import traceback
@@ -245,6 +285,7 @@ class VIEW3D_PT_spine_io(Panel):
         if prefs:
             box.prop(prefs, "export_format")
             box.prop(prefs, "export_textures")
+            draw_texture_paths(box, prefs)
 
         # --- Blend-Mode Editor ---
         box = layout.box()
