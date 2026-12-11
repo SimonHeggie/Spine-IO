@@ -17,8 +17,8 @@ For the older build that works with Blender 4.2, see [Spine IO on Blender Extens
 | Export option | JSON version | Use it with |
 | --- | --- | --- |
 | Spine 4.3.39-beta | `4.3.39-beta` | Spine 4.3 beta, the original Spine-IO format |
-| Spine 4.2 | `4.2.0` | Spine 4.2 or Rigby2D |
-| Spine 3.8 | `3.8.99` | Spine 3.8 or Rigby2D |
+| Spine 4.2 | `4.2.0` | Spine 4.2|
+| Spine 3.8 | `3.8.99` | Spine 3.8|
 | DragonBones 5.5 | `5.5` | Rigby2D or a pipeline using the COA Tools 2 data format |
 
 Turn on **Copy Textures** to copy images into `textures/` next to the JSON. Choose **Source Folders** to keep the source hierarchy or **Blender Collections** to use the order of collections and subcollections. **Detect and Ignore Collection Folders** skips folders with the given name. The default is `textures` and it also matches `Textures`. With **Copy Textures** off, PNGs and other supported source images stay where they are. EXR images still get exported as PNGs.
